@@ -13,7 +13,7 @@ const port = 8443;
 
 if (command === 'prepare') {
   mkdirSync(folder, { recursive: true });
-  makeCertificates(folder, 'secret');
+  makeCertificates(folder, 'secret', { includeAuthority: false });
   appendFileSync(process.env.GITHUB_ENV, `EXPO_PUBLIC_TEST_P12=${readFileSync(at('original.p12')).toString('base64')}\nEXPO_PUBLIC_TEST_ORIGIN=https://localhost:${port}\n`);
 } else {
   const started = Date.now();

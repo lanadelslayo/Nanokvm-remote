@@ -14,7 +14,7 @@ const run = (command, ...args) => execFileSync(command, args, { stdio: ['ignore'
 const at = (name) => `${out}/${name}`;
 
 // No password on the original file, to match what the app has to cope with.
-makeCertificates(out, '');
+makeCertificates(out, '', { includeAuthority: true });
 writeFileSync(at('client.p12'), Buffer.from(rewrapCertificate(readFileSync(at('original.p12')).toString('base64'), ''), 'base64'));
 run('xcrun', 'simctl', 'keychain', device, 'add-root-cert', at('ca.pem'));
 

@@ -29,6 +29,8 @@ struct ClientIdentity {
     name = certificate.flatMap { SecCertificateCopySubjectSummary($0) as String? } ?? "Client certificate"
     // The identity already includes the leaf, so only the intermediates are passed along.
     let chain = (entry[kSecImportItemCertChain as String] as? [SecCertificate]) ?? []
-    credential = URLCredential(identity: identity, certificates: Array(chain.dropFirst()), persistence: .forSession)
+    let intermediates = Array(chain.dropFirst())
+    // iOS reads the first element without checking, so an empty array crashes the app.
+    credential = URLCredential(identity: identity, certificates: intermediates.isEmpty ? nil : intermediates, persistence: .forSession)
   }
 }
