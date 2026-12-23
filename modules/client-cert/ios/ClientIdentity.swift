@@ -16,7 +16,7 @@ struct ClientIdentity {
     let status = SecPKCS12Import(p12 as CFData, options, &items)
     guard status == errSecSuccess else {
       throw ClientIdentityError(message: status == errSecAuthFailed
-        ? "The password is wrong, or the file uses encryption that iOS cannot read. If you are sure of the password, export the certificate again with OpenSSL's -legacy option."
+        ? "iOS did not accept this certificate's password."
         : "iOS could not read this certificate file (error \(status)).")
     }
     guard let entry = (items as? [[String: Any]])?.first,

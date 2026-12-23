@@ -8,8 +8,16 @@ public class ClientCertModule: Module {
   public func definition() -> ModuleDefinition {
     Name("ClientCert")
 
-    AsyncFunction("importCertificate") { (file: URL, password: String) -> String in
-      let data = try Data(contentsOf: file)
+    // Reads the picked file and deletes the app's temporary copy, since it holds a private key.
+    AsyncFunction("takeFile") { (file: URL) -> String in
+      defer { try? FileManager.default.removeItem(at: file) }
+      return try Data(contentsOf: file).base64EncodedString()
+    }
+
+    AsyncFunction("importCertificate") { (base64: String, password: String) -> String in
+      guard let data = Data(base64Encoded: base64) else {
+        throw ClientCertException("The certificate file could not be read.")
+      }
       let identity = try self.read(data, password)
       try self.save(data, password)
       try self.apply(identity.credential)

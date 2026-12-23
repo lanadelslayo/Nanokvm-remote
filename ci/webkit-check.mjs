@@ -4,6 +4,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { startMock } from '../mock/server.mjs';
+import { rewrapCertificate } from '../src/certificate.ts';
 
 const [device, out] = [process.argv[2], resolve(process.argv[3])];
 const app = `${out}/WebKitCheck.app`;
@@ -22,8 +23,9 @@ for (const [name, extensions] of [
   openssl('req', '-newkey', 'rsa:2048', '-nodes', '-subj', `/CN=${name}`, '-keyout', at(`${name}.key`), '-out', at(`${name}.csr`));
   openssl('x509', '-req', '-days', '30', '-in', at(`${name}.csr`), '-CA', at('ca.pem'), '-CAkey', at('ca.key'), '-CAcreateserial', '-extfile', at(`${name}.ext`), '-out', at(`${name}.pem`));
 }
-const legacy = openssl('version').startsWith('OpenSSL 3') ? ['-legacy'] : [];
-openssl('pkcs12', '-export', ...legacy, '-inkey', at('client.key'), '-in', at('client.pem'), '-certfile', at('ca.pem'), '-passout', 'pass:test', '-out', at('client.p12'));
+// No password, which iOS cannot import until the app has rewritten the file.
+openssl('pkcs12', '-export', '-inkey', at('client.key'), '-in', at('client.pem'), '-certfile', at('ca.pem'), '-passout', 'pass:', '-out', at('blank.p12'));
+writeFileSync(at('client.p12'), Buffer.from(rewrapCertificate(readFileSync(at('blank.p12')).toString('base64'), ''), 'base64'));
 run('xcrun', 'simctl', 'keychain', device, 'add-root-cert', at('ca.pem'));
 
 const mock = await startMock({
@@ -48,7 +50,7 @@ run('codesign', '-s', '-', '--force', app);
 run('xcrun', 'simctl', 'install', device, app);
 
 const child = spawn('xcrun', ['simctl', 'launch', '--console-pty', '--terminate-running-process', device, 'check.webkit'], {
-  env: { ...process.env, SIMCTL_CHILD_CHECK_P12: at('client.p12'), SIMCTL_CHILD_CHECK_SCRIPT: at('console.js'), SIMCTL_CHILD_CHECK_URL: `${mock.origin}/?check_login=1` },
+  env: { ...process.env, SIMCTL_CHILD_CHECK_P12: at('client.p12'), SIMCTL_CHILD_CHECK_BLANK_P12: at('blank.p12'), SIMCTL_CHILD_CHECK_SCRIPT: at('console.js'), SIMCTL_CHILD_CHECK_URL: `${mock.origin}/?check_login=1` },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 child.stdout.on('data', (data) => process.stdout.write(data));

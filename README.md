@@ -8,7 +8,7 @@ An iPhone app for controlling a computer through a [Sipeed NanoKVM](https://gith
 2. Sign and install it with your own certificate and provisioning profile. The app ID is `com.lanadelslayo.nanokvmremote`; your signing tool can change it to match your profile.
 3. In the app, enter your NanoKVM's address. If your proxy uses mTLS, add your client certificate as a `.p12` file.
 
-If iOS rejects the password of a `.p12` that you know is right, export it again with `openssl pkcs12 -export -legacy …`.
+Leave the certificate password blank if the file has none.
 
 Passkeys may not work inside the app, because iOS limits them to websites the app is registered with. In Safari, create a login code in your Pocket ID account and use that instead.
 

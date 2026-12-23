@@ -13,7 +13,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKNavigationDelegate {
 
   func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
     do {
-      identity = try ClientIdentity(p12: Data(contentsOf: URL(fileURLWithPath: env["CHECK_P12"]!)), password: "test")
+      identity = try ClientIdentity(p12: Data(contentsOf: URL(fileURLWithPath: env["CHECK_P12"]!)), password: "nanokvm-remote")
+      do {
+        _ = try ClientIdentity(p12: Data(contentsOf: URL(fileURLWithPath: env["CHECK_BLANK_P12"]!)), password: "")
+        print("CHECK blank password, original file: accepted by iOS")
+      } catch {
+        print("CHECK blank password, original file: rejected by iOS, \(error)")
+      }
       let script = try String(contentsOfFile: env["CHECK_SCRIPT"]!, encoding: .utf8)
       let configuration = WKWebViewConfiguration()
       configuration.userContentController.addUserScript(

@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import ClientCert from '../modules/client-cert';
 import { parseOrigin } from './address';
+import { rewrapCertificate, WRAP_PASSWORD } from './certificate';
 import { Button, colors } from './ui';
 
 export function SetupScreen({ origin, certificate, notice, onCertificate, onConnect }: {
@@ -17,7 +18,7 @@ export function SetupScreen({ origin, certificate, notice, onCertificate, onConn
   const insets = useSafeAreaInsets();
   const [address, setAddress] = useState(origin);
   const [error, setError] = useState(notice);
-  const [file, setFile] = useState<{ uri: string; name: string } | null>(null);
+  const [file, setFile] = useState<{ data: string; name: string } | null>(null);
   const [password, setPassword] = useState('');
   const [importing, setImporting] = useState(false);
 
@@ -29,8 +30,14 @@ export function SetupScreen({ origin, certificate, notice, onCertificate, onConn
 
   const choose = async () => {
     setError('');
-    const result = await DocumentPicker.getDocumentAsync({ type: 'application/x-pkcs12', copyToCacheDirectory: true });
-    if (!result.canceled) setFile({ uri: result.assets[0].uri, name: result.assets[0].name });
+    try {
+      const result = await DocumentPicker.getDocumentAsync({ type: 'application/x-pkcs12', copyToCacheDirectory: true });
+      if (result.canceled) return;
+      const { uri, name } = result.assets[0];
+      setFile({ data: await ClientCert.takeFile(uri), name });
+    } catch (failure) {
+      setError(messageOf(failure));
+    }
   };
 
   const importFile = async () => {
@@ -38,7 +45,7 @@ export function SetupScreen({ origin, certificate, notice, onCertificate, onConn
     setImporting(true);
     setError('');
     try {
-      onCertificate(await ClientCert.importCertificate(file.uri, password));
+      onCertificate(await ClientCert.importCertificate(rewrapCertificate(file.data, password), WRAP_PASSWORD));
       setFile(null);
       setPassword('');
     } catch (failure) {
@@ -96,7 +103,7 @@ export function SetupScreen({ origin, certificate, notice, onCertificate, onConn
               autoCorrect={false}
               onChangeText={setPassword}
               onSubmitEditing={importFile}
-              placeholder="Certificate password"
+              placeholder="Password (leave blank if none)"
               placeholderTextColor={colors.dim}
               secureTextEntry
               style={styles.input}
