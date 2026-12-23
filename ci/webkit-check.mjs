@@ -3,6 +3,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { makeCertificates } from './certificates.mjs';
 import { startMock } from '../mock/server.mjs';
 import { rewrapCertificate } from '../src/certificate.ts';
 
@@ -10,22 +11,11 @@ const [device, out] = [process.argv[2], resolve(process.argv[3])];
 const app = `${out}/WebKitCheck.app`;
 mkdirSync(app, { recursive: true });
 const run = (command, ...args) => execFileSync(command, args, { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' }).trim();
-const openssl = (...args) => run('openssl', ...args);
 const at = (name) => `${out}/${name}`;
 
-// Throwaway certificates: one authority signs both the server and the client.
-openssl('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '30', '-subj', '/CN=Check CA', '-addext', 'basicConstraints=critical,CA:TRUE', '-keyout', at('ca.key'), '-out', at('ca.pem'));
-for (const [name, extensions] of [
-  ['server', 'subjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth\n'],
-  ['client', 'extendedKeyUsage=clientAuth\n'],
-]) {
-  writeFileSync(at(`${name}.ext`), extensions);
-  openssl('req', '-newkey', 'rsa:2048', '-nodes', '-subj', `/CN=${name}`, '-keyout', at(`${name}.key`), '-out', at(`${name}.csr`));
-  openssl('x509', '-req', '-days', '30', '-in', at(`${name}.csr`), '-CA', at('ca.pem'), '-CAkey', at('ca.key'), '-CAcreateserial', '-extfile', at(`${name}.ext`), '-out', at(`${name}.pem`));
-}
-// No password, which iOS cannot import until the app has rewritten the file.
-openssl('pkcs12', '-export', '-inkey', at('client.key'), '-in', at('client.pem'), '-certfile', at('ca.pem'), '-passout', 'pass:', '-out', at('blank.p12'));
-writeFileSync(at('client.p12'), Buffer.from(rewrapCertificate(readFileSync(at('blank.p12')).toString('base64'), ''), 'base64'));
+// No password on the original file, to match what the app has to cope with.
+makeCertificates(out, '');
+writeFileSync(at('client.p12'), Buffer.from(rewrapCertificate(readFileSync(at('original.p12')).toString('base64'), ''), 'base64'));
 run('xcrun', 'simctl', 'keychain', device, 'add-root-cert', at('ca.pem'));
 
 const mock = await startMock({
@@ -50,7 +40,7 @@ run('codesign', '-s', '-', '--force', app);
 run('xcrun', 'simctl', 'install', device, app);
 
 const child = spawn('xcrun', ['simctl', 'launch', '--console-pty', '--terminate-running-process', device, 'check.webkit'], {
-  env: { ...process.env, SIMCTL_CHILD_CHECK_P12: at('client.p12'), SIMCTL_CHILD_CHECK_BLANK_P12: at('blank.p12'), SIMCTL_CHILD_CHECK_SCRIPT: at('console.js'), SIMCTL_CHILD_CHECK_URL: `${mock.origin}/?check_login=1` },
+  env: { ...process.env, SIMCTL_CHILD_CHECK_P12: at('client.p12'), SIMCTL_CHILD_CHECK_BLANK_P12: at('original.p12'), SIMCTL_CHILD_CHECK_SCRIPT: at('console.js'), SIMCTL_CHILD_CHECK_URL: `${mock.origin}/?check_login=1` },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 let refusedFirst = false;

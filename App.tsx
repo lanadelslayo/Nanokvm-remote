@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import ClientCert from './modules/client-cert';
+import { rewrapCertificate, WRAP_PASSWORD } from './src/certificate';
 import { ConsoleScreen } from './src/ConsoleScreen';
 import { SetupScreen } from './src/SetupScreen';
 import { colors } from './src/ui';
@@ -22,6 +23,15 @@ export default function App() {
   useEffect(() => {
     (async () => {
       try {
+        // Set only by ci/app-check.mjs. Metro removes this from normal builds.
+        if (process.env.EXPO_PUBLIC_TEST_P12) {
+          setCertificate(await ClientCert.importCertificate(rewrapCertificate(process.env.EXPO_PUBLIC_TEST_P12, 'secret'), WRAP_PASSWORD));
+          await ClientCert.loadCertificate();
+          setOrigin(process.env.EXPO_PUBLIC_TEST_ORIGIN!);
+          setConnected(true);
+          setReady(true);
+          return;
+        }
         const saved = await SecureStore.getItemAsync(ORIGIN_KEY);
         setCertificate(await ClientCert.loadCertificate());
         if (saved) {

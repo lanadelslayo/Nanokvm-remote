@@ -27,7 +27,7 @@ function readFrames() {
 
 const cookies = (request) => Object.fromEntries((request.headers.cookie || '').split('; ').filter(Boolean).map((c) => c.split('=')));
 
-export async function startMock({ port = 0, host = '127.0.0.1', tls, proxyLogin = false, proxyError = false, permissions } = {}) {
+export async function startMock({ port = 0, host = '127.0.0.1', tls, proxyLogin = false, proxyError = false, alwaysSignedIn = false, permissions } = {}) {
   const frames = readFrames();
   const jpeg = readFileSync(here('frame.jpg'));
   const state = { input: [], calls: [], acks: 0, inputSockets: 0, videoMode: 1 };
@@ -35,7 +35,7 @@ export async function startMock({ port = 0, host = '127.0.0.1', tls, proxyLogin 
   let signInUrl = '';
 
   const passedProxy = (request) => !proxyLogin || cookies(request).proxy_session === 'ok';
-  const signedIn = (request) => cookies(request)['nano-kvm-token'] === 'token';
+  const signedIn = (request) => alwaysSignedIn || cookies(request)['nano-kvm-token'] === 'token';
   const cookieFlags = () => `Path=/; HttpOnly${secure ? '; Secure' : ''}`;
 
   const handler = async (request, response) => {

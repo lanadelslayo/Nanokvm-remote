@@ -86,7 +86,7 @@ jobs:
           path: NanoKVM-Remote-unsigned.ipa
 
   launch:
-    # Starts the real app in a simulator, because a build can succeed and still crash on launch.
+    # Runs the real app in a simulator: adds a certificate, connects through mTLS and plays video.
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -95,6 +95,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - run: node ci/app-check.mjs prepare "$RUNNER_TEMP/app-check"
       - run: npx expo prebuild --platform ios --no-install
       - run: pod install
         working-directory: ios
@@ -109,15 +110,7 @@ jobs:
             > build.log 2>&1 || { grep -E "error:|\*\* " build.log | sort -u | head -60; exit 1; }
           wait
           xcrun simctl install "$DEVICE" build/Build/Products/Release-iphonesimulator/*.app
-          PID=$(xcrun simctl launch "$DEVICE" com.lanadelslayo.nanokvmremote | awk '{print $2}')
-          sleep 12
-          xcrun simctl io "$DEVICE" screenshot launch.png
-          kill -0 "$PID" || { echo "The app stopped after launch"; exit 1; }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: launch-screenshot
-          path: launch.png
+          node ci/app-check.mjs run "$RUNNER_TEMP/app-check" "$DEVICE"
 
   release:
     # Gives the .ipa a direct link: releases/latest/download/NanoKVM-Remote-unsigned.ipa
