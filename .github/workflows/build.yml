@@ -84,3 +84,37 @@ jobs:
         with:
           name: NanoKVM-Remote-unsigned
           path: NanoKVM-Remote-unsigned.ipa
+
+  launch:
+    # Starts the real app in a simulator, because a build can succeed and still crash on launch.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx expo prebuild --platform ios --no-install
+      - run: pod install
+        working-directory: ios
+      - name: Build and launch
+        run: |
+          set -o pipefail
+          DEVICE=$(xcrun simctl list devices available --json | node -e 'const d = JSON.parse(require("fs").readFileSync(0)).devices; const all = Object.entries(d).filter(([k]) => k.includes("iOS")).flatMap(([, v]) => v).filter((x) => x.name.startsWith("iPhone")); console.log(all.at(-1).udid)')
+          (xcrun simctl bootstatus "$DEVICE" -b > /dev/null) &
+          WORKSPACE=$(ls -d ios/*.xcworkspace)
+          xcodebuild -workspace "$WORKSPACE" -scheme "$(basename "$WORKSPACE" .xcworkspace)" -configuration Release \
+            -sdk iphonesimulator -destination "id=$DEVICE" -derivedDataPath build COMPILER_INDEX_STORE_ENABLE=NO \
+            > build.log 2>&1 || { grep -E "error:|\*\* " build.log | sort -u | head -60; exit 1; }
+          wait
+          xcrun simctl install "$DEVICE" build/Build/Products/Release-iphonesimulator/*.app
+          PID=$(xcrun simctl launch "$DEVICE" com.lanadelslayo.nanokvmremote | awk '{print $2}')
+          sleep 12
+          xcrun simctl io "$DEVICE" screenshot launch.png
+          kill -0 "$PID" || { echo "The app stopped after launch"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: launch-screenshot
+          path: launch.png
