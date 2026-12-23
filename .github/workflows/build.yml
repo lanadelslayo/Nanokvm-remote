@@ -1,0 +1,86 @@
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  EXPO_NO_TELEMETRY: 1
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - name: Check that the generated console is up to date
+        run: npm run build:console && git diff --exit-code src/generated
+      - run: npm install --global playwright && playwright install --with-deps chromium
+      - run: npm test
+
+  webkit:
+    # Checks mTLS, WebSockets and H.264 in the iOS web view.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Boot an iPhone simulator
+        run: |
+          DEVICE=$(xcrun simctl list devices available --json | node -e 'const d = JSON.parse(require("fs").readFileSync(0)).devices; const all = Object.entries(d).filter(([k]) => k.includes("iOS")).flatMap(([, v]) => v).filter((x) => x.name.startsWith("iPhone")); console.log(all.at(-1).udid)')
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$DEVICE" -b
+      - run: node ci/webkit-check.mjs "$DEVICE" "$RUNNER_TEMP/check"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: webkit-check
+          path: ${{ runner.temp }}/check/webkit-check.png
+
+  ios:
+    # Builds the app without signing it. Sign the .ipa with your own certificate when sideloading.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx expo prebuild --platform ios --no-install
+      - run: pod install
+        working-directory: ios
+      - name: Build
+        working-directory: ios
+        run: |
+          set -o pipefail
+          WORKSPACE=$(ls -d *.xcworkspace)
+          xcodebuild -workspace "$WORKSPACE" -scheme "${WORKSPACE%.xcworkspace}" -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= COMPILER_INDEX_STORE_ENABLE=NO \
+            > build.log 2>&1 || { grep -E "error:|\*\* " build.log | sort -u | head -60; tail -40 build.log; exit 1; }
+      - name: Package the .ipa
+        run: |
+          mkdir -p Payload
+          cp -R ios/build/Build/Products/Release-iphoneos/*.app Payload/
+          test -f Payload/*.app/main.jsbundle
+          zip -qry NanoKVM-Remote-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NanoKVM-Remote-unsigned
+          path: NanoKVM-Remote-unsigned.ipa
