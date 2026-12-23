@@ -53,13 +53,17 @@ const child = spawn('xcrun', ['simctl', 'launch', '--console-pty', '--terminate-
   env: { ...process.env, SIMCTL_CHILD_CHECK_P12: at('client.p12'), SIMCTL_CHILD_CHECK_BLANK_P12: at('blank.p12'), SIMCTL_CHILD_CHECK_SCRIPT: at('console.js'), SIMCTL_CHILD_CHECK_URL: `${mock.origin}/?check_login=1` },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
-child.stdout.on('data', (data) => process.stdout.write(data));
+let refusedFirst = false;
+child.stdout.on('data', (data) => {
+  process.stdout.write(data);
+  if (String(data).includes('CHECK adding the certificate')) refusedFirst = true;
+});
 
 let passed = false;
 for (let i = 0; i < 60 && !passed; i++) {
   await new Promise((r) => setTimeout(r, 1000));
   // Frames are only acknowledged after decoding starts, and the input socket sends a release report on open.
-  passed = mock.state.acks > 60 && mock.state.videoMode === 1 && mock.state.inputSockets > 0;
+  passed = refusedFirst && mock.state.acks > 60 && mock.state.videoMode === 1 && mock.state.inputSockets > 0;
 }
 run('xcrun', 'simctl', 'io', device, 'screenshot', at('webkit-check.png'));
 console.log(`${passed ? 'PASS' : 'FAIL'}: frames acknowledged ${mock.state.acks}, input sockets ${mock.state.inputSockets}, video mode ${mock.state.videoMode}`);

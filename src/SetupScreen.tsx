@@ -22,9 +22,11 @@ export function SetupScreen({ origin, certificate, notice, onCertificate, onConn
   const [password, setPassword] = useState('');
   const [importing, setImporting] = useState(false);
 
-  const connect = () => {
+  const connect = async () => {
     const parsed = parseOrigin(address);
     if (!parsed) return setError('Enter the address you use in Safari, such as kvm.example.com.');
+    // A chosen file is meant to be used, even if "Add certificate" was not tapped.
+    if (file && !(await importFile())) return;
     onConnect(parsed);
   };
 
@@ -40,16 +42,18 @@ export function SetupScreen({ origin, certificate, notice, onCertificate, onConn
     }
   };
 
-  const importFile = async () => {
-    if (!file) return;
+  const importFile = async (): Promise<boolean> => {
+    if (!file) return false;
     setImporting(true);
     setError('');
     try {
       onCertificate(await ClientCert.importCertificate(rewrapCertificate(file.data, password), WRAP_PASSWORD));
       setFile(null);
       setPassword('');
+      return true;
     } catch (failure) {
       setError(messageOf(failure));
+      return false;
     } finally {
       setImporting(false);
     }
@@ -102,14 +106,13 @@ export function SetupScreen({ origin, certificate, notice, onCertificate, onConn
               autoCapitalize="none"
               autoCorrect={false}
               onChangeText={setPassword}
-              onSubmitEditing={importFile}
+              onSubmitEditing={connect}
               placeholder="Password (leave blank if none)"
               placeholderTextColor={colors.dim}
               secureTextEntry
               style={styles.input}
               value={password}
             />
-            <Button title="Add certificate" busy={importing} onPress={importFile} />
             <Button title="Choose another file" onPress={choose} />
           </View>
         ) : (
@@ -122,7 +125,7 @@ export function SetupScreen({ origin, certificate, notice, onCertificate, onConn
         )}
 
         {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-        <Button title="Connect" primary onPress={connect} />
+        <Button title={file ? 'Add certificate and connect' : 'Connect'} primary busy={importing} onPress={connect} />
       </ScrollView>
     </KeyboardAvoidingView>
   );

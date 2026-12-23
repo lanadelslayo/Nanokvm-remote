@@ -27,8 +27,15 @@ function showProblem(error: unknown) {
     h('h1', {}, 'Can’t reach the NanoKVM'),
     h('p', {}, error instanceof Error ? error.message : String(error)),
     h('button', { class: 'wide primary', click: () => location.reload() }, 'Try again'),
+    h('button', { class: 'wide', click: openStock }, 'Show the original page'),
     h('button', { class: 'wide', click: () => tellApp('exit') }, 'Connection settings'),
   );
+}
+
+function openStock() {
+  sessionStorage.setItem('nanokvm-stock', '1');
+  tellApp('stock');
+  location.reload();
 }
 
 async function begin() {
@@ -223,11 +230,7 @@ function startConsole(canControl: boolean) {
       choice('Video', 'video', [['direct', 'H.264 (smooth)'], ['mjpeg', 'MJPEG (compatible)']], startVideo),
       choice('Picture quality', 'bitrate', [[1000, 'Low data'], [2000, 'Medium'], [3000, 'High'], [5000, 'Best']], startVideo),
       row('Fix keyboard and mouse', 'Resets the NanoKVM’s USB connection', () => void attempt(api.resetHid(), 'Keyboard and mouse reset')),
-      row('Full NanoKVM interface', 'For ISO images, scripts, terminal and device settings', () => {
-        sessionStorage.setItem('nanokvm-stock', '1');
-        tellApp('stock');
-        location.reload();
-      }),
+      row('Full NanoKVM interface', 'For ISO images, scripts, terminal and device settings', openStock),
       row('Sign out of the NanoKVM', '', () => { stopAll(); void api.logout().catch(() => {}).then(showLogin); }),
       row('Disconnect', 'Goes back to connection settings', () => { stopAll(); tellApp('exit'); }));
   };

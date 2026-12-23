@@ -237,3 +237,11 @@ test('can hand over to the full NanoKVM interface', async (t) => {
   await page.click('text=Full NanoKVM interface');
   await page.waitForSelector('text=Stock NanoKVM page');
 });
+
+test('shows what a proxy error page said', async (t) => {
+  const { page, shot } = await open(t, { mock: { proxyError: true } });
+  await page.waitForSelector('text=(HTTP 403). It said: “Forbidden Certificate not accepted”');
+  await shot('proxy-error');
+  await page.click('text=Show the original page');
+  await page.waitForSelector('text=Stock NanoKVM page');
+});

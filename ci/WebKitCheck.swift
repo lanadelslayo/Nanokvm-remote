@@ -8,6 +8,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKNavigationDelegate {
   var window: UIWindow?
   var webView: WKWebView!
   var identity: ClientIdentity!
+  var hasCertificate = false
+  var script = ""
   var challenges = 0
   let env = ProcessInfo.processInfo.environment
 
@@ -20,18 +22,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKNavigationDelegate {
       } catch {
         print("CHECK blank password, original file: rejected by iOS, \(error)")
       }
-      let script = try String(contentsOfFile: env["CHECK_SCRIPT"]!, encoding: .utf8)
-      let configuration = WKWebViewConfiguration()
-      configuration.userContentController.addUserScript(
-        WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-      webView = WKWebView(frame: UIScreen.main.bounds, configuration: configuration)
-      webView.navigationDelegate = self
-      let controller = UIViewController()
-      controller.view = webView
+      script = try String(contentsOfFile: env["CHECK_SCRIPT"]!, encoding: .utf8)
       window = UIWindow(frame: UIScreen.main.bounds)
-      window?.rootViewController = controller
-      window?.makeKeyAndVisible()
-      webView.load(URLRequest(url: URL(string: env["CHECK_URL"]!)!))
+      openWebView()
     } catch {
       print("CHECK error \(error)")
     }
@@ -39,11 +32,24 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKNavigationDelegate {
     return true
   }
 
+  func openWebView() {
+    let configuration = WKWebViewConfiguration()
+    configuration.userContentController.addUserScript(
+      WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    webView = WKWebView(frame: UIScreen.main.bounds, configuration: configuration)
+    webView.navigationDelegate = self
+    let controller = UIViewController()
+    controller.view = webView
+    window?.rootViewController = controller
+    window?.makeKeyAndVisible()
+    webView.load(URLRequest(url: URL(string: env["CHECK_URL"]!)!))
+  }
+
   func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge,
                completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
     if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodClientCertificate {
       challenges += 1
-      completionHandler(.useCredential, identity.credential)
+      completionHandler(.useCredential, hasCertificate ? identity.credential : nil)
     } else {
       completionHandler(.performDefaultHandling, nil)
     }
@@ -51,6 +57,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate, WKNavigationDelegate {
 
   func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
     print("CHECK navigation failed: \(error.localizedDescription)")
+    // Like someone who connects first and adds the certificate after the error.
+    if !hasCertificate {
+      hasCertificate = true
+      print("CHECK adding the certificate")
+      openWebView()
+    }
   }
 
   func report() {

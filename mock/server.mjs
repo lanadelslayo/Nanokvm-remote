@@ -27,7 +27,7 @@ function readFrames() {
 
 const cookies = (request) => Object.fromEntries((request.headers.cookie || '').split('; ').filter(Boolean).map((c) => c.split('=')));
 
-export async function startMock({ port = 0, host = '127.0.0.1', tls, proxyLogin = false, permissions } = {}) {
+export async function startMock({ port = 0, host = '127.0.0.1', tls, proxyLogin = false, proxyError = false, permissions } = {}) {
   const frames = readFrames();
   const jpeg = readFileSync(here('frame.jpg'));
   const state = { input: [], calls: [], acks: 0, inputSockets: 0, videoMode: 1 };
@@ -55,6 +55,8 @@ export async function startMock({ port = 0, host = '127.0.0.1', tls, proxyLogin 
     if (!url.pathname.startsWith('/api/')) {
       return response.writeHead(200, { 'Content-Type': 'text/html' }).end('<!doctype html><html><head><title>NanoKVM</title><script type="module" src="/stock.js"></script></head><body><div id="root"></div></body></html>');
     }
+
+    if (proxyError) return response.writeHead(403, { 'Content-Type': 'text/html' }).end('<title>Forbidden</title><style>p{}</style><p>Certificate not accepted</p>');
 
     let body = '';
     for await (const chunk of request) body += chunk;

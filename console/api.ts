@@ -30,7 +30,11 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: object): Pro
   try {
     json = JSON.parse(text);
   } catch {
-    throw new ApiError(`The server sent a web page instead of a NanoKVM reply (HTTP ${response.status}).`, 0);
+    // Usually a proxy's own error page, so pass on what it says.
+    const page = new DOMParser().parseFromString(text, 'text/html');
+    page.querySelectorAll('script, style, noscript').forEach((element) => element.remove());
+    const words = `${page.title} ${page.body?.textContent ?? ''}`.replace(/\s+/g, ' ').trim().slice(0, 200);
+    throw new ApiError(`Something in front of the NanoKVM answered instead of it (HTTP ${response.status}).${words ? ` It said: “${words}”` : ''}`, 0);
   }
   if (response.status === 401) throw new ApiError('Not signed in.', 401);
   if (response.status === 403) throw new ApiError('Your NanoKVM account is not allowed to do that.', 403);
