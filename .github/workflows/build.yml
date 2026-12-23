@@ -118,3 +118,21 @@ jobs:
         with:
           name: launch-screenshot
           path: launch.png
+
+  release:
+    # Gives the .ipa a direct link: releases/latest/download/NanoKVM-Remote-unsigned.ipa
+    if: github.ref == 'refs/heads/main'
+    needs: [check, webkit, ios, launch]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: NanoKVM-Remote-unsigned
+      - run: |
+          gh release create "build-$GITHUB_RUN_NUMBER" NanoKVM-Remote-unsigned.ipa \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Build $GITHUB_RUN_NUMBER" \
+            --notes "Unsigned app. Sign it with your own certificate and provisioning profile before installing."
+        env:
+          GH_TOKEN: ${{ github.token }}

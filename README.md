@@ -4,8 +4,8 @@ An iPhone app for controlling a computer through a [Sipeed NanoKVM](https://gith
 
 ## Install
 
-1. Open the latest successful run of the **Build** workflow and download **NanoKVM-Remote-unsigned**.
-2. Unzip it, then sign and install the `.ipa` with your own certificate and provisioning profile. The app ID is `com.lanadelslayo.nanokvmremote`; your signing tool can change it to match your profile.
+1. Download [NanoKVM-Remote-unsigned.ipa](https://github.com/lanadelslayo/Nanokvm-remote/releases/latest/download/NanoKVM-Remote-unsigned.ipa).
+2. Sign and install it with your own certificate and provisioning profile. The app ID is `com.lanadelslayo.nanokvmremote`; your signing tool can change it to match your profile.
 3. In the app, enter your NanoKVM's address. If your proxy uses mTLS, add your client certificate as a `.p12` file.
 
 If iOS rejects the password of a `.p12` that you know is right, export it again with `openssl pkcs12 -export -legacy …`.
